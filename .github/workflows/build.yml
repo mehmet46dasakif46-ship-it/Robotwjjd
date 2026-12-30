@@ -1,0 +1,36 @@
+name: APK derle
+on:
+  workflow_dispatch:
+  push:
+    paths: [robot.zip, .github/workflows/build.yml]
+permissions:
+  contents: write
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Projeyi aç
+        run: unzip -o robot.zip
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.7' }
+      - name: İmza anahtarı (ilk seferde üretilir ve saklanır)
+        run: |
+          if [ ! -f robot.keystore ]; then
+            keytool -genkeypair -keystore robot.keystore -storepass masarobot -keypass masarobot \
+              -alias robot -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=MasaRobotu"
+            git config user.name bot
+            git config user.email bot@users.noreply.github.com
+            git add -f robot.keystore
+            git commit -m "imza anahtari"
+            git push
+          fi
+      - run: gradle :app:assembleRelease
+      - name: APK yayınla
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp app/build/outputs/apk/release/app-release.apk MasaRobotu.apk
+          gh release create "v${{ github.run_number }}" MasaRobotu.apk --title "Masa Robotu ${{ github.run_number }}" --notes "APK"
